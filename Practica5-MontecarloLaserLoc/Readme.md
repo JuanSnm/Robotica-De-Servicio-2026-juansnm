@@ -37,6 +37,73 @@ El número de partículas se adapta a la dispersión de la población: se utiliz
 
 ## Implementación del código
 
+El programa está desarrollado en Python y utiliza HAL para obtener información de los sensores y controlar el robot, y WebGUI para visualizar las partículas y la posición estimada.
+
+### Gestión del mapa y las partículas
+
+Primero obtenemos el mapa y lo transformamos en una matriz que permite distinguir las zonas libres de los obstáculos.
+
+Las posiciones de las partículas las convertimos a coordenadas de píxel para comprobar su validez. Por ejemplo, antes de generar una partícula se verifica que su posición no corresponda a un obstáculo.
+
+Durante el movimiento, todas las partículas siguen el desplazamiento obtenido mediante la odometría, incorporando pequeñas variaciones aleatorias.
+
+### Procesamiento del láser
+
+Para cada partícula simulamos el comportamiento del láser sobre el mapa, calculando la distancia hasta encontrar un obstáculo.
+
+Estas distancias teóricas las comparamos con las mediciones reales. Por ejemplo, si desde una partícula el láser teórico detecta una pared aproximadamente a la misma distancia que el sensor real, esa partícula obtiene un peso mayor.
+
+Para reducir el coste computacional se utiliza una selección de rayos en lugar de procesar todas las mediciones.
+
+### Pesos y remuestreo
+
+El error medio entre las distancias reales y teóricas lo transformamos mediante una función exponencial, asignando mayor peso a las partículas con menor error.
+
+Posteriormente, aplicamos el algoritmo de la ruleta. Cada partícula ocupa una porción proporcional a su peso y puede ser seleccionada para generar descendientes.
+
+Por ejemplo, una partícula con mayor peso tendrá más posibilidades de generar hijos que otra con menor probabilidad. A los descendientes se les añade ruido en su posición y orientación.
+
+### Estimación y recuperación
+
+La posición estimada la calculamos mediante la media ponderada de las partículas. Para la orientación se utiliza una media circular, evitando errores al promediar ángulos próximos a -π y π.
+
+También calculamos la dispersión de la población para determinar si las partículas están suficientemente concentradas.
+
+Si el algoritmo detecta que ha perdido la localización, vuelve a generar partículas aleatorias por el mapa para iniciar una nueva búsqueda global.
+
+### Movimiento y visualización
+
+El robot utiliza un comportamiento sencillo de avance y giro, de forma que, avanza cuando tiene espacio suficiente delante y gira a la izquierda cuando detecta un obstáculo cercano.
+
+Además, se mantiene un historial de odometría para compensar el retraso aproximado de medio segundo de las lecturas del láser. Así se comparan mediciones y movimientos correspondientes al mismo instante.
+
+Finalmente, WebGUI representa las partículas y muestra la posición estimada cuando el algoritmo considera que el robot está localizado.
+
+### Funciones 
+
+### Tabla de funciones
+
+| Función | Descripción |
+|---|---|
+| `leer_mapa()` | Carga el mapa del entorno. |
+| `a_pixel()` | Convierte coordenadas del mundo a píxeles. |
+| `es_valida()` | Comprueba si una posición está libre de obstáculos. |
+| `normalizar()` | Normaliza los ángulos. |
+| `particula_aleatoria()` | Genera una partícula en una posición libre. |
+| `tirar_particulas()` | Genera un conjunto de partículas. |
+| `mover_particulas()` | Actualiza el movimiento de las partículas. |
+| `leer_laser()` | Obtiene las mediciones del láser. |
+| `distancia_teorica()` | Calcula la distancia hasta un obstáculo en el mapa. |
+| `calcular_peso()` | Calcula el peso de una partícula. |
+| `calcular_pesos()` | Actualiza los pesos de todas las partículas. |
+| `ruleta()` | Realiza el remuestreo de partículas. |
+| `estimar_posicion()` | Calcula la posición estimada del robot. |
+| `dispersion()` | Calcula la dispersión de las partículas. |
+| `mostrar_particulas()` | Visualiza las partículas en WebGUI. |
+| `leer_odometria()` | Obtiene la odometría del robot. |
+| `odometria_de_hace()` | Recupera una lectura anterior de odometría. |
+| `choca_gira()` | Controla el avance y giro del robot. |
+
 
 <br>
 
@@ -102,6 +169,15 @@ https://github.com/user-attachments/assets/f1128d6c-3a71-47e3-b518-1eab794dd57e
 <br>
 
 # Conclusiones 
+
+En esta práctica hemos desarrollado un sistema de autolocalización basado en filtros de partículas de Monte Carlo, combinando la información de la odometría y del sensor láser.
+
+La implementación permite actualizar las posiciones de las partículas, calcular sus probabilidades y realizar un remuestreo para concentrarlas en las regiones más probables. También incorpora ruido, adaptación del número de partículas y un mecanismo de recuperación ante pérdidas de localización.
+
+Los tres casos de prueba han permitido comprobar el funcionamiento de la localización inicial, la respuesta ante movimientos más rápidos y la recuperación tras el secuestro del robot.
+
+En conjunto, los resultados obtenidos en Gazebo muestran que el algoritmo consigue localizar al robot, seguir su movimiento y recuperar la estimación cuando pierde su referencia anterior.
+
 
 
 
