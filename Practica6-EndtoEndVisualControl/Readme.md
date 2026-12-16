@@ -164,6 +164,158 @@ https://github.com/user-attachments/assets/de9a5470-0b53-4ece-b918-bd5dc26ffd35
 
 # GENERACIÓN DE NUESTRO PROPIO DATASET
 
+
+Después del primer entrenamiento, decidimos desarrollar nuestro propio conjunto de datos para entrenar una segunda red neuronal.
+
+Esta parte constituye una de las principales aportaciones del proyecto, ya que no nos limitamos a utilizar datos proporcionados, sino que desarrollamos nuestro propio experto capaz de conducir y registrar automáticamente las imágenes y las órdenes de movimiento.
+
+Para ello reutilizamos nuestro algoritmo FollowLine, desarrollado anteriormente mediante OpenCV y controladores PID. La idea es utilizar este algoritmo como experto: primero conduce el vehículo de forma autónoma y, mientras lo hace, genera los ejemplos que posteriormente utilizaremos para entrenar la nueva red neuronal.
+
+## Desarrollo del controlador experto FollowLine
+
+
+## Generación automática del dataset
+
+La principal modificación respecto a nuestro FollowLine original consiste en incorporar un sistema de grabación automática.
+
+Mientras el vehículo conduce, guardamos:
+
+- La imagen original de la cámara en formato PNG.
+
+- La velocidad lineal calculada por el controlador.
+
+- La velocidad angular calculada por el controlador.
+
+El proceso funciona de la siguiente manera:
+
+1. Se obtiene una imagen de la cámara.
+
+2. OpenCV detecta la línea roja y calcula su posición.
+
+3. El controlador PID calcula las órdenes de movimiento.
+
+4. El vehículo recibe las velocidades lineal y angular.
+
+5. Se comprueba que la imagen sea diferente a la anterior.
+
+6. Se almacena la imagen original y sus correspondientes etiquetas.
+
+### Organización del dataset
+
+Las imágenes se almacenan en carpetas independientes para cada grabación, de forma que el archivo `label.csv` contiene la ruta de cada imagen y sus correspondientes velocidades.
+
+Estructura del dataset:
+
+      dataset_propio/
+      │
+      ├── label.csv
+      │
+      ├── nurburgring_normal/
+      │   ├── imagen1.png
+      │   ├── imagen2.png
+      │   └── ...
+      │
+      ├── montreal_normal/
+      │   ├── imagen1.png
+      │   └── ...
+      │
+      └── otras_grabaciones/
+          └── ...
+
+Formato del CSV:
+
+| Columna | Descripción                           |
+| ------- | ------------------------------------- |
+| `image` | Ruta de la imagen.                    |
+| `v`     | Velocidad lineal generada por el PID. |
+| `w`     | Velocidad angular generada por el PID. |
+
+Ejemplo:
+
+      image,v,w
+      nurburgring_normal/imagen1.png,7.2,-0.35
+      nurburgring_normal/imagen2.png,6.8,-0.52
+      nurburgring_normal/imagen3.png,8.1,0.12
+
+
+### Detalles importantes de la implementación
+
+Las imágenes se guardan sin los dibujos de depuración de la ROI y del centro de la línea, además se comprueba que la imagen sea diferente a la anterior para evitar duplicados.
+
+La cámara proporciona imágenes a una frecuencia aproximada de 20 FPS, mientras que el bucle de control funciona a 50 Hz. Las etiquetas se escriben inmediatamente en el CSV para evitar perder datos y las grabaciones se almacenan fuera de /workspace/code, ya que este directorio se limpia al iniciar una nueva ejecución.
+
+Cada grabación dispone de su propia carpeta.
+
+
+##  Recuperación cuando se pierde la línea
+
+En nuestro controlador experto también contemplamos la situación en la que no se detecta la línea roja. Cuando los momentos de la máscara no permiten localizarla, el controlador reinicia los estados de control y aplica una maniobra de búsqueda. De esta forma, el vehículo gira hacia la izquierda intentando volver a encontrar la línea.
+
+Esta estrategia pertenece al controlador FollowLine utilizado para generar los datos. No significa que la red neuronal haya aprendido necesariamente esta recuperación, ya que debe comprobarse mediante pruebas independientes.
+
+## Recopilación de datos en diferentes circuitos
+
+Para mejorar la variedad del dataset utilizamos grabaciones de diferentes circuitos, incluyendo Nürburgring y Montreal.
+
+También incorporamos la posibilidad de realizar grabaciones en sentido contrario para ampliar la variedad de situaciones de conducción. La finalidad es evitar que el modelo aprenda únicamente una situación concreta.
+
+También es importante mencionar que el circuito Simple no se utiliza para generar el dataset propio. Se reserva exclusivamente para evaluar el modelo neuronal entrenado con nuestros datos.
+
+
+## Entrenamiento de la nueva red neuronal
+
+Una vez generadas las imágenes y las etiquetas, utilizamos nuestro propio dataset para entrenar una nueva red neuronal. El objetivo es que la red aprenda a imitar el comportamiento de nuestro FollowLine. El procedimiento de aprendizaje es el mismo que en el primer experimento, la red genera predicciones, las compara con las etiquetas reales y ajusta sus parámetros para reducir el error.
+
+### Gráfica de pérdidas del entrenamiento con nuestro dataset:
+
+<img width="640" height="480" alt="perdidas_propio" src="https://github.com/user-attachments/assets/2962ad08-7a68-4c26-84ed-5c25cc9cb27d" />
+
+
+### Interpretación de los resultados:
+
+La pérdida de entrenamiento comienza en un valor elevado.
+
+Durante las primeras épocas se produce una reducción muy importante del error. La pérdida de validación también disminuye, aunque presenta algunas oscilaciones. En las últimas épocas ambas curvas se mantienen en valores muy bajos y próximos entre sí. Esto indica que la red ha aprendido a relacionar las imágenes con las órdenes de movimiento generadas por nuestro controlador experto.
+
+La comparación de las curvas permite observar la evolución del aprendizaje y comprobar que no existe una separación importante entre los errores de entrenamiento y validación.
+
+### Vídeo del entrenamiento propio:
+
+
+
+https://github.com/user-attachments/assets/30a1a560-1dec-4023-b3df-ae754045ec51
+
+
+## Exportación e integración del modelo propio
+
+Una vez finalizado el segundo entrenamiento, exportamos la nueva red neuronal al formato ONNX. De esta forma podemos utilizarla en Robotics Academy sin tener que ejecutar el proceso de entrenamiento durante la simulación.
+
+La integración sigue el mismo procedimiento que en el primer experimento:
+
+1. Obtener la imagen de la cámara.
+
+2. Aplicar el preprocesamiento correspondiente.
+
+3. Ejecutar la inferencia del modelo ONNX.
+
+4. Obtener las velocidades v y w.
+
+5. Enviar las órdenes mediante HAL.
+
+6. Repetir el proceso continuamente.
+
+La diferencia es que ahora las predicciones proceden de una red neuronal entrenada con nuestro propio controlador experto.
+
+Para comprobar el funcionamiento de los modelos hemos realizado pruebas en el mundos Simple ya que es el unico que no hemos usado para entrenar.
+
+**Prueba 1: Simple**
+
+
+
+https://github.com/user-attachments/assets/9a948205-cd2e-4931-a192-3229ba08a536
+
+
+
 <br>
 <br>
 
